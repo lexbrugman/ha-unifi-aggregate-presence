@@ -1,6 +1,9 @@
 {
   "domain": "unifi_aggregate_presence",
   "name": "UniFi simplified device tracking",
+  "categories": [
+    "presence_location.network_presence"
+  ],
   "codeowners": [
     "@lexbrugman"
   ],
