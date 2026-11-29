@@ -92,3 +92,22 @@ async def test_connection_error(client, aioclient_mock):
     aioclient_mock.get(f"{BASE}/sites", exc=TimeoutError())
     with pytest.raises(UnifiConnectionError):
         await client.get_wireless_clients()
+
+
+@pytest.mark.parametrize(
+    ("record", "name"),
+    [
+        ({"name": "phone 0a:1b", "macAddress": "02:00:00:00:0a:1b"}, "phone"),
+        ({"name": "Plug-AB12 0A:1B", "macAddress": "02:00:00:00:0a:1b"}, "Plug-AB12"),
+        ({"name": "kitchen-fan", "macAddress": "02:00:00:00:0a:1b"}, "kitchen-fan"),
+        ({"name": "laptop ff:ff", "macAddress": "02:00:00:00:0a:1b"}, "laptop ff:ff"),
+        ({"name": "tablet 0a:1b"}, "tablet 0a:1b"),
+        ({"macAddress": "02:00:00:00:0a:1b"}, ""),
+    ],
+)
+async def test_hostname_mac_suffix_is_stripped(client, sites, aioclient_mock, record, name):
+    aioclient_mock.get(
+        f"{BASE}/sites/{SITE_UUID}/clients",
+        json=_page([{"type": "WIRELESS", "ipAddress": "192.168.1.20", **record}], 0, 1),
+    )
+    assert await client.get_wireless_clients() == [WirelessClient(name=name, ip_address="192.168.1.20")]

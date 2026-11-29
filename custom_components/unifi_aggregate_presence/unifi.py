@@ -35,6 +35,21 @@ class WirelessClient:
     ip_address: str | None
 
 
+def _client_name(client: dict[str, Any]) -> str:
+    """Return the client's alias, or its hostname when no alias is set.
+
+    Without an alias the API reports "<hostname> <last two MAC octets>", e.g.
+    "lex-iphone cd:4a"; that suffix is stripped so names match the hostname.
+    """
+    name = client.get("name") or ""
+    mac_suffix = " " + (client.get("macAddress") or "")[-5:].lower()
+
+    if len(mac_suffix) == 6 and name.lower().endswith(mac_suffix):
+        return name[: -len(mac_suffix)]
+
+    return name
+
+
 class UnifiClient:
     """Client for the UniFi Network Integration API."""
 
@@ -48,7 +63,7 @@ class UnifiClient:
     async def get_wireless_clients(self) -> list[WirelessClient]:
         site_uuid = await self._async_get_site_uuid()
         return [
-            WirelessClient(name=client.get("name") or "", ip_address=client.get("ipAddress"))
+            WirelessClient(name=_client_name(client), ip_address=client.get("ipAddress"))
             for client in await self._async_get_paginated(f"/sites/{site_uuid}/clients")
             if client.get("type") == "WIRELESS"
         ]
