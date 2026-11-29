@@ -1,95 +1,45 @@
 from time import time
+from typing import Any
 
-from homeassistant.components.device_tracker.config_entry import TrackerEntity
-from homeassistant.components.device_tracker.const import SourceType
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    CONF_NAME,
-    STATE_HOME,
-    STATE_NOT_HOME,
-)
-from homeassistant.core import (
-    callback,
-    HomeAssistant,
-)
+from homeassistant.components.device_tracker import SourceType, TrackerEntity
+from homeassistant.components.zone import ENTITY_ID_HOME
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import AWAY_GRACE_TIME
+from .coordinator import UnifiAggregateConfigEntry, UnifiAggregateCoordinator
+
+PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
-    coordinator = entry.runtime_data
-    config_data = {**entry.data, **entry.options}
-    async_add_entities([UnifiAggregateEntity(
-        coordinator,
-        config_data,
-    )], True)
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: UnifiAggregateConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    async_add_entities([UnifiAggregateEntity(entry.runtime_data)])
 
 
-class UnifiAggregateEntity(CoordinatorEntity, TrackerEntity):
-    def __init__(self, coordinator, config_data: dict):
+class UnifiAggregateEntity(CoordinatorEntity[UnifiAggregateCoordinator], TrackerEntity):
+    """Home while any non-fixed wireless client was seen within the grace period."""
+
+    _attr_unique_id = "unifi-aggregate-anyone"
+    _attr_source_type = SourceType.ROUTER
+    _attr_icon = "mdi:map-marker-outline"
+
+    def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
         super().__init__(coordinator)
-
-        self._config_data = config_data
-        self._last_seen_time = time() if coordinator.data else 0.0
+        self._attr_name = coordinator.settings.name
 
     @property
-    def unique_id(self):
-        return "unifi-aggregate-anyone"
+    def in_zones(self) -> list[str]:
+        return [ENTITY_ID_HOME] if self.coordinator.data.is_home(time()) else []
 
     @property
-    def location_name(self):
-        if self._seconds_since_last_seen() <= AWAY_GRACE_TIME:
-            return STATE_HOME
-
-        return STATE_NOT_HOME
-
-    @property
-    def name(self):
-        return self._config_data.get(CONF_NAME)
-
-    @property
-    def source_type(self):
-        return SourceType.ROUTER
-
-    @property
-    def icon(self):
-        return "mdi:map-marker-outline"
-
-    @property
-    def latitude(self):
-        return None
-
-    @property
-    def longitude(self):
-        return None
-
-    @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
+        presence = self.coordinator.data
+        seconds = presence.seconds_since_last_seen(time())
         return {
-            "online_device_count": self._online_host_count(),
-            "seconds_since_last_seen": round(self._seconds_since_last_seen()),
+            "online_device_count": len(presence.online_hosts),
+            "seconds_since_last_seen": None if seconds is None else round(seconds),
         }
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self.coordinator.async_add_listener(self._state_updated)
-        )
-
-    @callback
-    def _state_updated(self) -> None:
-        if self._is_someone_home():
-            self._last_seen_time = time()
-
-    def _online_hosts(self) -> list:
-        return self.coordinator.data
-
-    def _online_host_count(self) -> int:
-        return len(self._online_hosts())
-
-    def _is_someone_home(self) -> bool:
-        return self._online_host_count() > 0
-
-    def _seconds_since_last_seen(self) -> float:
-        return time() - self._last_seen_time

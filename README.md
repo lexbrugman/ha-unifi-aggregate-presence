@@ -12,12 +12,25 @@ This integration uses Home Assistant UI configuration (Config Entries).
 
 1. Go to **Settings → Devices & Services → Add Integration**.
 2. Select **UniFi simplified device tracking**.
-3. Fill in controller host, API key, site id, home subnet, fixed hosts, and scan interval.
+3. Fill in controller host, API key, site id, SSL verification, home subnet, fixed hosts, and scan interval. Disable SSL verification if your console uses a self-signed certificate.
 
-The API key can be generated in the UniFi OS console under **Integrations → Create New API Key**.
+The API key can be generated in the UniFi OS console under **Integrations → Create New API Key**. The integration uses the official UniFi Network Integration API, which requires UniFi Network 9.0 or newer.
+
+The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
 
 ### Fixed hosts
 
-- Plain values are treated as case-insensitive literal hostnames.
+- Rules match the client name as shown in UniFi: the alias when one is set, otherwise the hostname.
+- Plain values are treated as case-insensitive literal names.
 - Regex values can be supplied using the `re:` prefix (for example: `re:^shelly[a-z0-9]+-[a-f0-9]+$`).
 - Enter one fixed-host rule per line in the multiline field.
+
+## Development
+
+Run the test suite (requires Python 3.14):
+
+```sh
+python -m venv .venv
+.venv/bin/pip install -r requirements_test.txt
+.venv/bin/pytest
+```

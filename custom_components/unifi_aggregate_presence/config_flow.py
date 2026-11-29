@@ -1,12 +1,22 @@
-import voluptuous as vol
+import logging
+from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+import probatio
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import (
     CONF_HOST,
     CONF_NAME,
     CONF_SCAN_INTERVAL,
+    CONF_VERIFY_SSL,
     DEVICE_DEFAULT_NAME,
 )
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
@@ -15,77 +25,111 @@ from .const import (
     CONF_HOME_SUBNET,
     CONF_SITE_ID,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_VERIFY_SSL,
     DOMAIN,
 )
+from .coordinator import create_client
+from .settings import Settings, SettingsError
+from .unifi import UnifiAuthError, UnifiConnectionError, UnifiSiteNotFoundError
+
+_LOGGER = logging.getLogger(__name__)
 
 
-def _parse_fixed_hosts(raw_hosts: str) -> list[str]:
+def _split_fixed_hosts(raw_hosts: str) -> list[str]:
     return [host.strip() for host in raw_hosts.splitlines() if host.strip()]
+
+
+async def _async_validate_input(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Normalize and validate user input, returning (data, errors)."""
+    data = {
+        **user_input,
+        CONF_FIXED_HOSTS: _split_fixed_hosts(user_input.get(CONF_FIXED_HOSTS, "")),
+    }
+    errors: dict[str, str] = {}
+
+    try:
+        settings = Settings.parse(data)
+    except SettingsError as err:
+        return data, err.errors
+
+    try:
+        await create_client(hass, settings).get_wireless_clients()
+    except UnifiAuthError:
+        errors["base"] = "invalid_auth"
+    except UnifiSiteNotFoundError:
+        errors[CONF_SITE_ID] = "invalid_site"
+    except UnifiConnectionError:
+        errors["base"] = "cannot_connect"
+    except Exception:
+        _LOGGER.exception("Unexpected error validating UniFi connection")
+        errors["base"] = "unknown"
+
+    return data, errors
+
+
+DATA_SCHEMA = probatio.Schema({
+    probatio.Optional(CONF_NAME, default=DEVICE_DEFAULT_NAME): str,
+    probatio.Required(CONF_HOST): str,
+    probatio.Required(CONF_API_KEY): selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    ),
+    probatio.Required(CONF_SITE_ID, default="default"): str,
+    probatio.Required(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
+    probatio.Required(CONF_HOME_SUBNET): str,
+    probatio.Optional(CONF_FIXED_HOSTS, default=""): selector.TextSelector(
+        selector.TextSelectorConfig(multiline=True)
+    ),
+    probatio.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): probatio.All(
+        probatio.Coerce(int), probatio.Range(min=10)
+    ),
+})
+
+
+def _form_values(config: dict[str, Any]) -> dict[str, Any]:
+    """Convert stored config into the values the form fields display."""
+    return {**config, CONF_FIXED_HOSTS: "\n".join(config.get(CONF_FIXED_HOSTS, []))}
 
 
 class FlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     @staticmethod
+    @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> "OptionsFlowHandler":
         return OptionsFlowHandler()
 
-    async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        if self._async_current_entries():
-            return self.async_abort(reason="single_instance_allowed")
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
 
         if user_input is not None:
-            data = dict(user_input)
-            data[CONF_FIXED_HOSTS] = _parse_fixed_hosts(data.get(CONF_FIXED_HOSTS, ""))
-            return self.async_create_entry(title=data[CONF_NAME], data=data)
+            data, errors = await _async_validate_input(self.hass, user_input)
+            if not errors:
+                return self.async_create_entry(title=data[CONF_NAME], data=data)
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_build_data_schema(),
-            errors={},
+            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input or {}),
+            errors=errors,
         )
 
 
-def _build_data_schema(
-    config: dict | None = None,
-) -> vol.Schema:
-    config = config or {}
+class OptionsFlowHandler(OptionsFlowWithReload):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
 
-    schema: dict = {
-        vol.Optional(CONF_NAME, default=config.get(CONF_NAME, DEVICE_DEFAULT_NAME)): str,
-        vol.Required(CONF_HOST, default=config.get(CONF_HOST, "")): str,
-        vol.Required(CONF_API_KEY, default=config.get(CONF_API_KEY, "")): selector.TextSelector(
-            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-        ),
-        vol.Required(CONF_SITE_ID, default=config.get(CONF_SITE_ID, "default")): str,
-        vol.Required(CONF_HOME_SUBNET, default=config.get(CONF_HOME_SUBNET, "")): str,
-        vol.Optional(
-            CONF_FIXED_HOSTS,
-            default="\n".join(config.get(CONF_FIXED_HOSTS, [])),
-        ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-        vol.Required(
-            CONF_SCAN_INTERVAL,
-            default=config.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-        ): vol.Coerce(int),
-    }
-
-    return vol.Schema(schema)
-
-
-class OptionsFlowHandler(OptionsFlow):
-    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
-            data = dict(user_input)
-            data[CONF_FIXED_HOSTS] = _parse_fixed_hosts(data.get(CONF_FIXED_HOSTS, ""))
-            return self.async_create_entry(title="", data=data)
+            data, errors = await _async_validate_input(self.hass, user_input)
+            if not errors:
+                return self.async_create_entry(title="", data=data)
 
-        current_config = {
-            **self.config_entry.data,
-            **self.config_entry.options,
-        }
+        current_config = {**self.config_entry.data, **self.config_entry.options}
 
         return self.async_show_form(
             step_id="init",
-            data_schema=_build_data_schema(current_config),
-            errors={},
+            data_schema=self.add_suggested_values_to_schema(
+                DATA_SCHEMA, user_input or _form_values(current_config)
+            ),
+            errors=errors,
         )

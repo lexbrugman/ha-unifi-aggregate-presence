@@ -1,13 +1,14 @@
 {
   "domain": "unifi_aggregate_presence",
   "name": "UniFi simplified device tracking",
-  "version": "1.0.0",
-  "documentation": "https://github.com/lexbrugman/ha-unifi-aggregate-presence",
   "codeowners": [
     "@lexbrugman"
   ],
-  "requirements": [
-    "netaddr"
-  ],
-  "config_flow": true
+  "config_flow": true,
+  "documentation": "https://github.com/lexbrugman/ha-unifi-aggregate-presence",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/lexbrugman/ha-unifi-aggregate-presence/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
 }

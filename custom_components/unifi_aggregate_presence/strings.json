@@ -1,0 +1,75 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "UniFi simplified device tracking",
+        "data": {
+          "name": "Name",
+          "host": "Controller host",
+          "api_key": "API key",
+          "site_id": "Site ID",
+          "verify_ssl": "Verify SSL certificate",
+          "home_subnet": "Home subnet",
+          "fixed_hosts": "Fixed hosts",
+          "scan_interval": "Scan interval (seconds)"
+        },
+        "data_description": {
+          "name": "Name of the presence entity.",
+          "host": "Hostname or IP address of the UniFi OS console, without https://.",
+          "api_key": "Created in the UniFi OS console under Integrations → Create New API Key.",
+          "site_id": "UniFi Network site reference (usually \"default\") or the site's UUID.",
+          "verify_ssl": "Disable when the console uses a self-signed certificate.",
+          "home_subnet": "Only wireless clients in this subnet count, e.g. 192.168.1.0/24.",
+          "fixed_hosts": "Stationary devices to ignore, one per line. Plain names match case-insensitively; prefix with re: for a regex.",
+          "scan_interval": "How often to poll the controller. Minimum 10 seconds."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the UniFi controller. UniFi Network 9.0 or newer is required.",
+      "invalid_auth": "The UniFi controller rejected the API key.",
+      "invalid_subnet": "Not a valid subnet. Use CIDR notation, e.g. 192.168.1.0/24.",
+      "invalid_regex": "One of the re: rules is not a valid regular expression.",
+      "unknown": "Unexpected error. Check the logs for details.",
+      "invalid_site": "No site with this reference or ID exists on the controller."
+    },
+    "abort": {
+      "single_instance_allowed": "Only a single configuration is allowed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "UniFi simplified device tracking",
+        "data": {
+          "name": "Name",
+          "host": "Controller host",
+          "api_key": "API key",
+          "site_id": "Site ID",
+          "verify_ssl": "Verify SSL certificate",
+          "home_subnet": "Home subnet",
+          "fixed_hosts": "Fixed hosts",
+          "scan_interval": "Scan interval (seconds)"
+        },
+        "data_description": {
+          "name": "Name of the presence entity.",
+          "host": "Hostname or IP address of the UniFi OS console, without https://.",
+          "api_key": "Created in the UniFi OS console under Integrations → Create New API Key.",
+          "site_id": "UniFi Network site reference (usually \"default\") or the site's UUID.",
+          "verify_ssl": "Disable when the console uses a self-signed certificate.",
+          "home_subnet": "Only wireless clients in this subnet count, e.g. 192.168.1.0/24.",
+          "fixed_hosts": "Stationary devices to ignore, one per line. Plain names match case-insensitively; prefix with re: for a regex.",
+          "scan_interval": "How often to poll the controller. Minimum 10 seconds."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the UniFi controller. UniFi Network 9.0 or newer is required.",
+      "invalid_auth": "The UniFi controller rejected the API key.",
+      "invalid_subnet": "Not a valid subnet. Use CIDR notation, e.g. 192.168.1.0/24.",
+      "invalid_regex": "One of the re: rules is not a valid regular expression.",
+      "unknown": "Unexpected error. Check the logs for details.",
+      "invalid_site": "No site with this reference or ID exists on the controller."
+    }
+  }
+}
