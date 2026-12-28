@@ -18,6 +18,13 @@ The API key can be generated in the UniFi OS console under **Integrations → Cr
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
 
+### Entities
+
+Each tracker is a device with two entities, named after it. For a tracker named `Anyone`:
+
+- `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes.
+- `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon turns green on cards that color icons by state, such as the glance card, while the count is above 0.
+
 ### Multiple trackers
 
 Choose **Add entry** on the integration page to add another tracker. The connection details are filled in from an existing one; each tracker has its own name, home subnet, fixed hosts and scan interval.

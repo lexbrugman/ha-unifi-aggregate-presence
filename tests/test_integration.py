@@ -19,6 +19,7 @@ from custom_components.unifi_aggregate_presence.unifi import (
 
 PATCH = "custom_components.unifi_aggregate_presence.unifi.UnifiClient.get_wireless_clients"
 ENTITY = "device_tracker.anyone"
+COUNT = "sensor.anyone_online_device_count"
 
 CONFIG = {
     "name": "Anyone",
@@ -156,6 +157,22 @@ async def test_config_flow_errors(hass, overrides, side_effect, errors):
     assert result["errors"] == errors
 
 
+async def test_count_sensor(hass, freezer):
+    await _setup(hass, [PHONE, NAS])
+    state = hass.states.get(COUNT)
+    assert state.state == "1"
+    assert state.attributes["unit_of_measurement"] == "devices"
+    assert state.attributes["state_class"] == "measurement"
+    assert "rgb_color" in state.attributes
+
+    # Drops to 0 right away, while the tracker is still within its grace period
+    await _poll(hass, freezer, [NAS])
+    state = hass.states.get(COUNT)
+    assert state.state == "0"
+    assert "rgb_color" not in state.attributes
+    assert hass.states.get(ENTITY).state == STATE_HOME
+
+
 async def test_multiple_trackers(hass):
     await _setup(hass, [PHONE])
 
@@ -177,7 +194,9 @@ async def test_multiple_trackers(hass):
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
     assert hass.states.get(ENTITY).state == STATE_HOME
+    assert hass.states.get(COUNT).state == "1"
     assert hass.states.get("device_tracker.kids").state == STATE_NOT_HOME
+    assert hass.states.get("sensor.kids_online_device_count").state == "0"
 
     devices = dr.async_get(hass).devices
     assert {device.name for device in devices} == {"Anyone", "Kids"}

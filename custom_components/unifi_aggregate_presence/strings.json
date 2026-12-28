@@ -68,5 +68,12 @@
       "unknown": "Unexpected error. Check the logs for details.",
       "invalid_site": "No site with this reference or ID exists on the controller."
     }
+  },
+  "entity": {
+    "sensor": {
+      "online_device_count": {
+        "name": "Online device count"
+      }
+    }
   }
 }

@@ -6,7 +6,7 @@ from homeassistant.helpers import entity_registry as er
 from .coordinator import UnifiAggregateConfigEntry, UnifiAggregateCoordinator
 from .settings import Settings, SettingsError
 
-PLATFORMS = [Platform.DEVICE_TRACKER]
+PLATFORMS = [Platform.DEVICE_TRACKER, Platform.SENSOR]
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: UnifiAggregateConfigEntry) -> bool:
