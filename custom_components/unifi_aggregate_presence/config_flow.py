@@ -11,7 +11,6 @@ from homeassistant.const import (
     CONF_NAME,
     CONF_SCAN_INTERVAL,
     CONF_VERIFY_SSL,
-    DEVICE_DEFAULT_NAME,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
@@ -21,12 +20,14 @@ from .const import (
     CONF_HOME_SUBNET,
     CONF_SITE_ID,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SITE_ID,
     DEFAULT_VERIFY_SSL,
+    DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
-    DOMAIN,
 )
 from .coordinator import create_client
+from .presence import REGEX_PREFIX
 from .settings import Settings, SettingsError
 from .unifi import UnifiAuthError, UnifiConnectionError, UnifiSiteNotFoundError
 
@@ -56,12 +57,12 @@ async def _async_validate(hass: HomeAssistant, data: dict[str, Any]) -> dict[str
 
 
 DATA_SCHEMA = probatio.Schema({
-    probatio.Optional(CONF_NAME, default=DEVICE_DEFAULT_NAME): str,
+    probatio.Required(CONF_NAME): str,
     probatio.Required(CONF_HOST): str,
     probatio.Required(CONF_API_KEY): selector.TextSelector(
         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
     ),
-    probatio.Required(CONF_SITE_ID, default="default"): str,
+    probatio.Required(CONF_SITE_ID, default=DEFAULT_SITE_ID): str,
     probatio.Required(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
     probatio.Required(CONF_HOME_SUBNET): str,
     probatio.Optional(CONF_FIXED_HOSTS, default=list): selector.TextSelector(
@@ -75,7 +76,7 @@ DATA_SCHEMA = probatio.Schema({
 
 def _sort_key(rule: str) -> str:
     """Order fixed hosts by name, whether they are plain names or regexes."""
-    return rule.strip().removeprefix("re:").removeprefix("^").lower()
+    return rule.strip().removeprefix(REGEX_PREFIX).removeprefix("^").lower()
 
 
 class FlowHandler(ConfigFlow, domain=DOMAIN):

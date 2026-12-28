@@ -6,6 +6,7 @@ CONF_SITE_ID = "site_id"
 CONF_HOME_SUBNET = "home_subnet"
 CONF_FIXED_HOSTS = "fixed_hosts"
 
+DEFAULT_SITE_ID = "default"
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_VERIFY_SSL = True
 AWAY_GRACE_TIME = timedelta(minutes=5)

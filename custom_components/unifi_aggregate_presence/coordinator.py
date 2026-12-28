@@ -56,7 +56,7 @@ class UnifiAggregateCoordinator(DataUpdateCoordinator[Presence]):
             self.config_entry.async_start_reauth(self.hass)
             raise UpdateFailed(str(err)) from err
         except UnifiError as err:
-            raise UpdateFailed(f"UniFi controller update failed: {err}") from err
+            raise UpdateFailed(str(err)) from err
 
         # The API key works, so withdraw any earlier request for a new one
         for flow in self.config_entry.async_get_active_flows(self.hass, {SOURCE_REAUTH}):

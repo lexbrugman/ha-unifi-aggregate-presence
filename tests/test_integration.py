@@ -1,4 +1,6 @@
+import json
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -6,7 +8,7 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
 from homeassistant.core import State
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -418,9 +420,6 @@ async def test_unload(hass):
 
 
 async def test_translations_cover_schema():
-    import json
-    from pathlib import Path
-
     base = Path(__file__).parent.parent / "custom_components/unifi_aggregate_presence"
     strings = json.loads((base / "strings.json").read_text())
     assert strings == json.loads((base / "translations/en.json").read_text())
@@ -428,10 +427,17 @@ async def test_translations_cover_schema():
         assert key in strings["config"]["step"]["user"]["data"]
 
 
+async def test_config_flow_requires_name(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with pytest.raises(InvalidData) as exc:
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {key: value for key, value in CONFIG.items() if key != "name"}
+        )
+    assert "name" in exc.value.schema_errors
+
+
 @pytest.mark.parametrize("scan_interval", [MIN_SCAN_INTERVAL - 1, MAX_SCAN_INTERVAL + 1])
 async def test_config_flow_rejects_scan_interval_out_of_range(hass, scan_interval):
-    from homeassistant.data_entry_flow import InvalidData
-
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with pytest.raises(InvalidData) as exc, patch(PATCH, AsyncMock(return_value=[])):
         await hass.config_entries.flow.async_configure(result["flow_id"], {**CONFIG, "scan_interval": scan_interval})
