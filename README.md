@@ -18,7 +18,7 @@ The API key can be generated in the UniFi OS console under **Integrations → Cr
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
 
-To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page. If the controller stops accepting the API key, Home Assistant asks for a new one.
+To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page. If the controller rejects the API key, Home Assistant asks for a new one, and withdraws that request when the key is accepted again.
 
 ### Entities
 
@@ -26,6 +26,17 @@ Each tracker is a device with two entities, named after it. For a tracker named 
 
 - `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes. While none are online, its `last_seen` attribute is the time of the last poll that saw one.
 - `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon is green on the glance card while the count is above 0.
+
+The tracker represents anyone at home, so don't link it to a person unless you limited it to that person's devices.
+
+### When the controller can't be reached
+
+Both entities become `unavailable` when a poll fails, for example because the controller is offline, rejects the API key or gives an incomplete answer. Polling continues, so they recover by themselves.
+
+`unavailable` means unknown, not away. Keep that in mind in automations:
+
+- Someone arriving during an outage shows up as a change from `unavailable` to `home`, not from `not_home`.
+- If you rely on the tracker while away, add an automation that notifies you when it has been `unavailable` for, say, 15 minutes.
 
 ### Multiple trackers
 

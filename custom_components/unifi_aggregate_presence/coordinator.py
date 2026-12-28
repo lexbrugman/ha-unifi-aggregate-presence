@@ -2,9 +2,8 @@ import logging
 from dataclasses import replace
 from datetime import datetime
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -53,9 +52,15 @@ class UnifiAggregateCoordinator(DataUpdateCoordinator[Presence]):
         try:
             clients = await self._client.get_wireless_clients()
         except UnifiAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            # ConfigEntryAuthFailed would stop polling, also when the rejection is temporary
+            self.config_entry.async_start_reauth(self.hass)
+            raise UpdateFailed(str(err)) from err
         except UnifiError as err:
-            raise UpdateFailed(f"UniFi controller update failed: {err}") from err
+            raise UpdateFailed(str(err)) from err
+
+        # The API key works, so withdraw any earlier request for a new one
+        for flow in self.config_entry.async_get_active_flows(self.hass, {SOURCE_REAUTH}):
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
 
         client_filter = self.settings.client_filter
         return Presence(

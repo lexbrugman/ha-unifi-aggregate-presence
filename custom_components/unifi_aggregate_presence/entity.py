@@ -13,9 +13,8 @@ class UnifiAggregateEntity(CoordinatorEntity[UnifiAggregateCoordinator]):
 
     def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
         super().__init__(coordinator)
-        entry = coordinator.config_entry
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=coordinator.settings.name or entry.title,
+            identifiers={(DOMAIN, coordinator.config_entry.entry_id)},
+            name=coordinator.settings.name,
             entry_type=DeviceEntryType.SERVICE,
         )

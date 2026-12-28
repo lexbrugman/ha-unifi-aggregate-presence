@@ -35,7 +35,7 @@ class SettingsError(ValueError):
 class Settings:
     """Validated, typed form of a config entry's data."""
 
-    name: str | None
+    name: str
     host: str
     api_key: str
     site_id: str
@@ -62,7 +62,7 @@ class Settings:
             raise SettingsError(errors)
 
         return cls(
-            name=config.get(CONF_NAME),
+            name=config[CONF_NAME],
             host=config[CONF_HOST],
             api_key=config[CONF_API_KEY],
             site_id=config[CONF_SITE_ID],

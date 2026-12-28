@@ -4,10 +4,12 @@ import ipaddress
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .const import AWAY_GRACE_TIME
 from .unifi import WirelessClient
+
+REGEX_PREFIX = "re:"
 
 type IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -21,15 +23,17 @@ class FixedHosts:
 
     @classmethod
     def parse(cls, rules: Iterable[str]) -> "FixedHosts":
-        """Parse rules: plain names match case-insensitively, "re:" rules are full-match regexes.
+        """Parse rules: names match case-insensitively, those with REGEX_PREFIX as full-match regex.
 
         Raises re.error when a regex rule is invalid.
         """
         rules = [rule.strip() for rule in rules]
         return cls(
-            names=frozenset(rule.lower() for rule in rules if not rule.startswith("re:")),
+            names=frozenset(rule.lower() for rule in rules if not rule.startswith(REGEX_PREFIX)),
             patterns=tuple(
-                re.compile(rule[3:], re.IGNORECASE) for rule in rules if rule.startswith("re:")
+                re.compile(rule.removeprefix(REGEX_PREFIX), re.IGNORECASE)
+                for rule in rules
+                if rule.startswith(REGEX_PREFIX)
             ),
         )
 
@@ -72,4 +76,8 @@ class Presence:
 
     @property
     def is_home(self) -> bool:
-        return self.last_seen is not None and self.polled_at - self.last_seen <= AWAY_GRACE_TIME
+        # A last_seen in the future comes from a clock that was wrong, so it says nothing
+        return (
+            self.last_seen is not None
+            and timedelta(0) <= self.polled_at - self.last_seen <= AWAY_GRACE_TIME
+        )

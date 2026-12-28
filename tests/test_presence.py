@@ -66,6 +66,10 @@ def test_presence_online_now_overrules_seen_before():
     assert presence.last_seen == NOW
 
 
+def test_presence_ignores_last_seen_in_the_future():
+    assert not Presence((), polled_at=NOW, seen_before=NOW + timedelta(seconds=1)).is_home
+
+
 def test_presence_grace_period():
     assert Presence((), polled_at=NOW, seen_before=NOW - AWAY_GRACE_TIME).is_home
     assert not Presence((), NOW, seen_before=NOW - AWAY_GRACE_TIME - timedelta(seconds=1)).is_home
