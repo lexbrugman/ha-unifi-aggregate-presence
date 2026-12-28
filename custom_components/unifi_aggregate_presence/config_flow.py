@@ -73,7 +73,7 @@ DATA_SCHEMA = probatio.Schema({
             selector.NumberSelectorConfig(
                 min=MIN_SCAN_INTERVAL,
                 max=MAX_SCAN_INTERVAL,
-                mode=selector.NumberSelectorMode.BOX,
+                mode=selector.NumberSelectorMode.SLIDER,
             )
         ),
         probatio.Coerce(int),
