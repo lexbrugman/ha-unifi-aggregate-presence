@@ -6,17 +6,27 @@
 
 Simplified tracking for UniFi clients, combining them into one tracker per UniFi server. The approach is blacklisting fixed/stationary devices, anything else will be used for presence detection.
 
-## Configuration
+## Installation
 
-This integration uses Home Assistant UI configuration (Config Entries).
+Requires Home Assistant 2026.9 or newer and UniFi Network 9.0 or newer.
+
+1. In HACS, open the menu and choose **Custom repositories**.
+2. Add `https://github.com/lexbrugman/ha-unifi-aggregate-presence` with type **Integration**.
+3. Download **UniFi simplified device tracking** and restart Home Assistant.
+
+To install without HACS, copy `custom_components/unifi_aggregate_presence` to the `custom_components` folder of your Home Assistant configuration and restart.
+
+## Configuration
 
 1. Go to **Settings → Devices & Services → Add Integration**.
 2. Select **UniFi simplified device tracking**.
 3. Fill in controller host, API key, site id, SSL verification, home subnet, fixed hosts, and scan interval. Disable SSL verification if your console uses a self-signed certificate.
 
-The API key can be generated in the UniFi OS console under **Integrations → Create New API Key**. The integration uses the official UniFi Network Integration API, which requires UniFi Network 9.0 or newer.
+The API key can be generated in the UniFi OS console under **Integrations → Create New API Key**. The integration uses the official UniFi Network Integration API.
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
+
+The scan interval can be 10 to 120 seconds. The maximum leaves room for a missed poll or two before a tracker is considered away.
 
 To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page. If the controller rejects the API key, Home Assistant asks for a new one, and withdraws that request when the key is accepted again.
 
