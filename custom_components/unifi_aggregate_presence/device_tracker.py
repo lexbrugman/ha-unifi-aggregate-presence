@@ -25,7 +25,6 @@ class PresenceTracker(UnifiAggregateEntity, TrackerEntity):
 
     _attr_name = None
     _attr_source_type = SourceType.ROUTER
-    _attr_icon = "mdi:wifi-marker"
 
     def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
         super().__init__(coordinator)

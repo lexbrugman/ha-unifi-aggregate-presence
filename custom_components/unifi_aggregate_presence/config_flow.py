@@ -87,9 +87,6 @@ DATA_SCHEMA = probatio.Schema({
 })
 
 
-CONNECTION_FIELDS = (CONF_HOST, CONF_API_KEY, CONF_SITE_ID, CONF_VERIFY_SSL)
-
-
 def _form_values(config: dict[str, Any]) -> dict[str, Any]:
     """Convert stored config into the values the form fields display."""
     return {**config, CONF_FIXED_HOSTS: "\n".join(config.get(CONF_FIXED_HOSTS, []))}
@@ -110,34 +107,29 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data, errors = await _async_validate_input(self.hass, user_input)
             if not errors:
+                self._async_abort_entries_match(data)
                 return self.async_create_entry(title=data[CONF_NAME], data=data)
 
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(
-                DATA_SCHEMA, user_input or self._known_connection()
-            ),
+            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input or {}),
             errors=errors,
         )
-
-    def _known_connection(self) -> dict[str, Any]:
-        """Connection details of an existing tracker, so adding another needs no retyping."""
-        for entry in self._async_current_entries():
-            config = {**entry.data, **entry.options}
-            return {key: config[key] for key in CONNECTION_FIELDS if key in config}
-        return {}
 
 
 class OptionsFlowHandler(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        current_config = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
             data, errors = await _async_validate_input(self.hass, user_input)
             if not errors:
+                if data[CONF_NAME] != current_config.get(CONF_NAME):
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry, title=data[CONF_NAME]
+                    )
                 return self.async_create_entry(title="", data=data)
-
-        current_config = {**self.config_entry.data, **self.config_entry.options}
 
         return self.async_show_form(
             step_id="init",

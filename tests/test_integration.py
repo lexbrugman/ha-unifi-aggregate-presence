@@ -96,13 +96,15 @@ async def test_arrival_and_departure_grace(hass, freezer):
     assert state.attributes["seconds_since_last_seen"] > AWAY_GRACE_TIME
 
 
-async def test_update_failure_marks_unavailable(hass, freezer):
+async def test_update_failure_marks_unavailable(hass, freezer, caplog):
     await _setup(hass, [PHONE])
     with patch(PATCH, AsyncMock(side_effect=UnifiConnectionError("boom"))):
         freezer.tick(timedelta(seconds=61))
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
     assert hass.states.get(ENTITY).state == STATE_UNAVAILABLE
+    # Names the tracker, so it is clear which server failed
+    assert "unifi_aggregate_presence Anyone" in caplog.text
 
 
 async def test_setup_retry_when_unreachable(hass):
@@ -163,7 +165,7 @@ async def test_count_sensor(hass, freezer):
     assert state.state == "1"
     assert state.attributes["unit_of_measurement"] == "devices"
     assert state.attributes["state_class"] == "measurement"
-    assert "rgb_color" in state.attributes
+    assert state.attributes["rgb_color"] == (76, 175, 80)
 
     # Drops to 0 right away, while the tracker is still within its grace period
     await _poll(hass, freezer, [NAS])
@@ -178,14 +180,6 @@ async def test_multiple_trackers(hass):
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
-    # Only the connection is prefilled from the existing tracker
-    suggested = {
-        str(key): key.description["suggested_value"]
-        for key in result["data_schema"].schema
-        if key.description and "suggested_value" in key.description
-    }
-    assert suggested == {key: CONFIG[key] for key in ("host", "api_key", "site_id", "verify_ssl")}
-
     with patch(PATCH, AsyncMock(return_value=[PHONE])):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], _form_input(name="Kids", fixed_hosts="phone")
@@ -213,6 +207,7 @@ async def test_migration_keeps_existing_tracker(hass):
         suggested_object_id="renamed_by_user",
         config_entry=entry,
     )
+    registry.async_update_entity("device_tracker.renamed_by_user", name="Our phones", icon="mdi:home")
 
     with patch(PATCH, AsyncMock(return_value=[PHONE])):
         await hass.config_entries.async_setup(entry.entry_id)
@@ -224,6 +219,26 @@ async def test_migration_keeps_existing_tracker(hass):
     assert [(e.entity_id, e.unique_id) for e in trackers] == [
         ("device_tracker.renamed_by_user", entry.entry_id)
     ]
+    assert (trackers[0].name, trackers[0].icon) == ("Our phones", "mdi:home")
+
+
+async def test_identical_tracker_is_rejected(hass):
+    await _setup(hass, [PHONE])
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], _form_input())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_renaming_tracker_updates_entry_title(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        await hass.config_entries.options.async_configure(result["flow_id"], _form_input(name="Family"))
+        await hass.async_block_till_done()
+    assert entry.title == "Family"
+    assert hass.states.get(ENTITY).name == "Family"
 
 
 async def test_options_flow_reloads(hass, caplog):

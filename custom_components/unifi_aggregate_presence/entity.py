@@ -9,12 +9,13 @@ class UnifiAggregateEntity(CoordinatorEntity[UnifiAggregateCoordinator]):
     """Base for the entities of one tracker, which share a device named after it."""
 
     _attr_has_entity_name = True
+    _attr_icon = "mdi:wifi-marker"
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        entry = self.coordinator.config_entry
-        return DeviceInfo(
+    def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
+        super().__init__(coordinator)
+        entry = coordinator.config_entry
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=self.coordinator.settings.name or entry.title,
+            name=coordinator.settings.name or entry.title,
             entry_type=DeviceEntryType.SERVICE,
         )

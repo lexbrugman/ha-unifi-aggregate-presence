@@ -32,6 +32,9 @@
       "invalid_regex": "One of the re: rules is not a valid regular expression.",
       "unknown": "Unexpected error. Check the logs for details.",
       "invalid_site": "No site with this reference or ID exists on the controller."
+    },
+    "abort": {
+      "already_configured": "A tracker with exactly these settings already exists."
     }
   },
   "options": {

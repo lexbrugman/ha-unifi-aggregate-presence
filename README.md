@@ -23,11 +23,11 @@ The site id is the site reference shown in the UniFi Network URL (usually `defau
 Each tracker is a device with two entities, named after it. For a tracker named `Anyone`:
 
 - `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes.
-- `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon turns green on cards that color icons by state, such as the glance card, while the count is above 0.
+- `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon is green on the glance card while the count is above 0.
 
 ### Multiple trackers
 
-Choose **Add entry** on the integration page to add a tracker for another UniFi server. You can also add a second tracker for the same server, with a different home subnet or fixed hosts. The connection details are filled in from an existing tracker; change them when adding another server.
+Add the integration again to add a tracker for another UniFi server. You can also add a second tracker for the same server, with a different home subnet or fixed hosts.
 
 To track only specific devices, exclude everything else with a negative lookahead: `re:(?!lex-|anna-).*` counts only names starting with `lex-` or `anna-`.
 

@@ -10,13 +10,16 @@ PLATFORMS = [Platform.DEVICE_TRACKER, Platform.SENSOR]
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: UnifiAggregateConfigEntry) -> bool:
-    if entry.version > 1:
-        return False
-
     if entry.minor_version < 2:
-        # 1.1 allowed a single tracker with a fixed unique id; make it unique per entry
+        # Before multiple trackers were possible, the tracker had a fixed unique id
         await er.async_migrate_entries(
-            hass, entry.entry_id, lambda entity: {"new_unique_id": entry.entry_id}
+            hass,
+            entry.entry_id,
+            lambda entity: (
+                {"new_unique_id": entry.entry_id}
+                if entity.unique_id == "unifi-aggregate-anyone"
+                else None
+            ),
         )
         hass.config_entries.async_update_entry(entry, minor_version=2)
 

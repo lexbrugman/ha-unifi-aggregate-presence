@@ -27,7 +27,7 @@ class OnlineDeviceCountSensor(UnifiAggregateEntity, SensorEntity):
     _attr_translation_key = "online_device_count"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "devices"
-    _attr_icon = "mdi:wifi-marker"
+    _unrecorded_attributes = frozenset({"rgb_color"})
 
     def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
         super().__init__(coordinator)
@@ -41,6 +41,6 @@ class OnlineDeviceCountSensor(UnifiAggregateEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Color the icon while devices are online.
 
-        Dashboards don't color sensors by value, but do honor rgb_color on any entity.
+        The glance card doesn't color sensors by value, but honors rgb_color on any entity.
         """
         return {"rgb_color": ONLINE_COLOR} if self.native_value else None

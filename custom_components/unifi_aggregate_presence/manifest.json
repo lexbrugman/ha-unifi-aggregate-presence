@@ -9,6 +9,7 @@
   ],
   "config_flow": true,
   "documentation": "https://github.com/lexbrugman/ha-unifi-aggregate-presence",
+  "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/lexbrugman/ha-unifi-aggregate-presence/issues",
   "requirements": [],
