@@ -5,10 +5,15 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_SCAN_INTERVAL, CONF_VERIFY_SSL
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_SCAN_INTERVAL,
+    CONF_VERIFY_SSL,
+)
 
 from .const import (
-    CONF_API_KEY,
     CONF_FIXED_HOSTS,
     CONF_HOME_SUBNET,
     CONF_SITE_ID,
@@ -28,7 +33,7 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Validated, typed form of a config entry's data and options."""
+    """Validated, typed form of a config entry's data."""
 
     name: str | None
     host: str

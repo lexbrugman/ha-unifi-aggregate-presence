@@ -1,26 +1,22 @@
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import probatio
 
-from homeassistant.config_entries import (
-    ConfigEntry,
-    ConfigFlow,
-    ConfigFlowResult,
-    OptionsFlowWithReload,
-)
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
 from homeassistant.const import (
+    CONF_API_KEY,
     CONF_HOST,
     CONF_NAME,
     CONF_SCAN_INTERVAL,
     CONF_VERIFY_SSL,
     DEVICE_DEFAULT_NAME,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_API_KEY,
     CONF_FIXED_HOSTS,
     CONF_HOME_SUBNET,
     CONF_SITE_ID,
@@ -35,38 +31,26 @@ from .unifi import UnifiAuthError, UnifiConnectionError, UnifiSiteNotFoundError
 _LOGGER = logging.getLogger(__name__)
 
 
-def _split_fixed_hosts(raw_hosts: str) -> list[str]:
-    return [host.strip() for host in raw_hosts.splitlines() if host.strip()]
-
-
-async def _async_validate_input(
-    hass: HomeAssistant, user_input: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, str]]:
-    """Normalize and validate user input, returning (data, errors)."""
-    data = {
-        **user_input,
-        CONF_FIXED_HOSTS: _split_fixed_hosts(user_input.get(CONF_FIXED_HOSTS, "")),
-    }
-    errors: dict[str, str] = {}
-
+async def _async_validate(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, str]:
+    """Check the settings and the connection, returning an error per invalid field."""
     try:
         settings = Settings.parse(data)
     except SettingsError as err:
-        return data, err.errors
+        return err.errors
 
     try:
         await create_client(hass, settings).get_wireless_clients()
     except UnifiAuthError:
-        errors["base"] = "invalid_auth"
+        return {"base": "invalid_auth"}
     except UnifiSiteNotFoundError:
-        errors[CONF_SITE_ID] = "invalid_site"
+        return {CONF_SITE_ID: "invalid_site"}
     except UnifiConnectionError:
-        errors["base"] = "cannot_connect"
+        return {"base": "cannot_connect"}
     except Exception:
         _LOGGER.exception("Unexpected error validating UniFi connection")
-        errors["base"] = "unknown"
+        return {"base": "unknown"}
 
-    return data, errors
+    return {}
 
 
 DATA_SCHEMA = probatio.Schema({
@@ -78,8 +62,8 @@ DATA_SCHEMA = probatio.Schema({
     probatio.Required(CONF_SITE_ID, default="default"): str,
     probatio.Required(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
     probatio.Required(CONF_HOME_SUBNET): str,
-    probatio.Optional(CONF_FIXED_HOSTS, default=""): selector.TextSelector(
-        selector.TextSelectorConfig(multiline=True)
+    probatio.Optional(CONF_FIXED_HOSTS, default=list): selector.TextSelector(
+        selector.TextSelectorConfig(multiple=True)
     ),
     probatio.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): probatio.All(
         probatio.Coerce(int), probatio.Range(min=10)
@@ -87,54 +71,41 @@ DATA_SCHEMA = probatio.Schema({
 })
 
 
-def _form_values(config: dict[str, Any]) -> dict[str, Any]:
-    """Convert stored config into the values the form fields display."""
-    return {**config, CONF_FIXED_HOSTS: "\n".join(config.get(CONF_FIXED_HOSTS, []))}
-
-
 class FlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 1
-    MINOR_VERSION = 2
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> "OptionsFlowHandler":
-        return OptionsFlowHandler()
+    MINOR_VERSION = 3
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Add a tracker, or edit the existing one that the flow was started for."""
+        entry_id = self.context.get("entry_id")
+        entry = self.hass.config_entries.async_get_known_entry(entry_id) if entry_id else None
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            data, errors = await _async_validate_input(self.hass, user_input)
+            errors = await _async_validate(self.hass, user_input)
             if not errors:
-                self._async_abort_entries_match(data)
-                return self.async_create_entry(title=data[CONF_NAME], data=data)
+                self._async_abort_entries_match(user_input)
+                name = user_input[CONF_NAME]
+                if entry is None:
+                    return self.async_create_entry(title=name, data=user_input)
+
+                renamed = name != entry.data.get(CONF_NAME)
+                return self.async_update_reload_and_abort(
+                    entry, title=name if renamed else entry.title, data=user_input
+                )
+        elif self.source == SOURCE_REAUTH:
+            errors = {"base": "invalid_auth"}
 
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input or {}),
-            errors=errors,
-        )
-
-
-class OptionsFlowHandler(OptionsFlowWithReload):
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        current_config = {**self.config_entry.data, **self.config_entry.options}
-
-        if user_input is not None:
-            data, errors = await _async_validate_input(self.hass, user_input)
-            if not errors:
-                if data[CONF_NAME] != current_config.get(CONF_NAME):
-                    self.hass.config_entries.async_update_entry(
-                        self.config_entry, title=data[CONF_NAME]
-                    )
-                return self.async_create_entry(title="", data=data)
-
-        return self.async_show_form(
-            step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                DATA_SCHEMA, user_input or _form_values(current_config)
+                DATA_SCHEMA, user_input or (entry.data if entry else {})
             ),
             errors=errors,
         )
+
+    async_step_reconfigure = async_step_user
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Show the same form when the controller starts rejecting the API key."""
+        return await self.async_step_user()

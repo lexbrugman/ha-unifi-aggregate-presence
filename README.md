@@ -18,11 +18,13 @@ The API key can be generated in the UniFi OS console under **Integrations → Cr
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
 
+To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page. If the controller stops accepting the API key, Home Assistant asks for a new one.
+
 ### Entities
 
 Each tracker is a device with two entities, named after it. For a tracker named `Anyone`:
 
-- `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes.
+- `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes. While none are online, its `last_seen` attribute is the time of the last poll that saw one.
 - `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon is green on the glance card while the count is above 0.
 
 ### Multiple trackers
@@ -36,7 +38,7 @@ To track only specific devices, exclude everything else with a negative lookahea
 - Rules match the client name as shown in UniFi: the alias when one is set, otherwise the hostname.
 - Plain values are treated as case-insensitive literal names.
 - Regex values can be supplied using the `re:` prefix (for example: `re:^shelly[a-z0-9]+-[a-f0-9]+$`).
-- Enter one fixed-host rule per line in the multiline field.
+- Add each rule as a separate entry in the form.
 
 ## Development
 

@@ -1,5 +1,6 @@
 import ipaddress
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -8,10 +9,11 @@ from custom_components.unifi_aggregate_presence.presence import ClientFilter, Fi
 from custom_components.unifi_aggregate_presence.unifi import WirelessClient
 
 HOME = ipaddress.ip_network("192.168.1.0/24")
+NOW = datetime(2026, 12, 28, tzinfo=UTC)
 
 
 def test_fixed_hosts_plain_names_are_case_insensitive():
-    fixed = FixedHosts.parse(["NAS"])
+    fixed = FixedHosts.parse([" NAS "])
     assert fixed.matches("nas")
     assert fixed.matches("NaS")
     assert not fixed.matches("nas2")
@@ -53,18 +55,17 @@ def test_client_filter(client, counts):
 
 
 def test_presence_never_seen_is_away():
-    presence = Presence()
-    assert not presence.is_home(now=1000)
-    assert presence.seconds_since_last_seen(now=1000) is None
+    presence = Presence((), polled_at=NOW)
+    assert not presence.is_home
+    assert presence.last_seen is None
 
 
-def test_presence_observe_keeps_last_seen_when_nobody_online():
-    presence = Presence().observe(["Phone"], now=1000).observe([], now=1060)
-    assert presence.online_hosts == ()
-    assert presence.last_seen == 1000
+def test_presence_online_now_overrules_seen_before():
+    presence = Presence(("Phone",), polled_at=NOW, seen_before=NOW - timedelta(days=1))
+    assert presence.is_home
+    assert presence.last_seen == NOW
 
 
 def test_presence_grace_period():
-    presence = Presence().observe(["Phone"], now=1000)
-    assert presence.is_home(now=1000 + AWAY_GRACE_TIME)
-    assert not presence.is_home(now=1000 + AWAY_GRACE_TIME + 1)
+    assert Presence((), polled_at=NOW, seen_before=NOW - AWAY_GRACE_TIME).is_home
+    assert not Presence((), NOW, seen_before=NOW - AWAY_GRACE_TIME - timedelta(seconds=1)).is_home
