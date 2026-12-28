@@ -334,6 +334,12 @@ async def test_reconfigure_applies_new_settings(hass):
     assert hass.states.get(COUNT).state == "0"
 
 
+async def test_fixed_hosts_are_saved_alphabetically(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    await _reconfigure(hass, entry, fixed_hosts=["TV", "re:^shelly.*", "nas", "re:plug-.*", "Alarm"])
+    assert entry.data["fixed_hosts"] == ["Alarm", "nas", "re:plug-.*", "re:^shelly.*", "TV"]
+
+
 async def test_reconfigure_can_rename_tracker(hass):
     entry, _ = await _setup(hass, [PHONE])
     await _reconfigure(hass, entry, name="Family")

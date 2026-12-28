@@ -71,6 +71,11 @@ DATA_SCHEMA = probatio.Schema({
 })
 
 
+def _sort_key(rule: str) -> str:
+    """Order fixed hosts by name, whether they are plain names or regexes."""
+    return rule.strip().removeprefix("re:").removeprefix("^").lower()
+
+
 class FlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 3
@@ -82,6 +87,7 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            user_input[CONF_FIXED_HOSTS] = sorted(user_input[CONF_FIXED_HOSTS], key=_sort_key)
             errors = await _async_validate(self.hass, user_input)
             if not errors:
                 self._async_abort_entries_match(user_input)
