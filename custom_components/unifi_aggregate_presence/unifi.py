@@ -82,21 +82,19 @@ class UnifiClient:
 
     async def _async_get_paginated(self, path: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
-        offset = 0
 
         while True:
-            page = await self._async_get(path, {"offset": offset, "limit": PAGE_LIMIT})
+            page = await self._async_get(path, {"offset": len(items), "limit": PAGE_LIMIT})
             try:
                 data, total = page["data"], page["totalCount"]
                 items.extend(data)
             except (KeyError, TypeError) as err:
                 raise UnifiConnectionError(f"Unexpected response from {path}") from err
 
-            offset += len(data)
-            if offset >= total:
+            if len(items) >= total:
                 return items
             if not data:
-                raise UnifiConnectionError(f"{path} returned {offset} of {total} items")
+                raise UnifiConnectionError(f"{path} returned {len(items)} of {total} items")
 
     async def _async_get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         headers = {"X-API-KEY": self._api_key, "Accept": "application/json"}

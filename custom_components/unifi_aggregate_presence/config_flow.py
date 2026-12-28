@@ -69,7 +69,14 @@ DATA_SCHEMA = probatio.Schema({
         selector.TextSelectorConfig(multiple=True)
     ),
     probatio.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): probatio.All(
-        probatio.Coerce(int), probatio.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
+        selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_SCAN_INTERVAL,
+                max=MAX_SCAN_INTERVAL,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        probatio.Coerce(int),
     ),
 })
 
