@@ -4,7 +4,7 @@
 
 # UniFi simplified device tracking
 
-Simplified tracking for UniFi clients, combining them into one or more trackers. The approach is blacklisting fixed/stationary devices, anything else will be used for presence detection.
+Simplified tracking for UniFi clients, combining them into one tracker per UniFi server. The approach is blacklisting fixed/stationary devices, anything else will be used for presence detection.
 
 ## Configuration
 
@@ -27,7 +27,7 @@ Each tracker is a device with two entities, named after it. For a tracker named 
 
 ### Multiple trackers
 
-Choose **Add entry** on the integration page to add another tracker. The connection details are filled in from an existing one; each tracker has its own name, home subnet, fixed hosts and scan interval.
+Choose **Add entry** on the integration page to add a tracker for another UniFi server. You can also add a second tracker for the same server, with a different home subnet or fixed hosts. The connection details are filled in from an existing tracker; change them when adding another server.
 
 To track only specific devices, exclude everything else with a negative lookahead: `re:(?!lex-|anna-).*` counts only names starting with `lex-` or `anna-`.
 
