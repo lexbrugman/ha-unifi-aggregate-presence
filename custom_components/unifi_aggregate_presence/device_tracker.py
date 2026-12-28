@@ -1,4 +1,3 @@
-from time import time
 from typing import Any
 
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
@@ -32,13 +31,12 @@ class PresenceTracker(UnifiAggregateEntity, TrackerEntity):
 
     @property
     def in_zones(self) -> list[str]:
-        return [ENTITY_ID_HOME] if self.coordinator.data.is_home(time()) else []
+        return [ENTITY_ID_HOME] if self.coordinator.data.is_home else []
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Tell since when nobody is online; while someone is, it would change on every poll."""
         presence = self.coordinator.data
-        seconds = presence.seconds_since_last_seen(time())
-        return {
-            "online_device_count": len(presence.online_hosts),
-            "seconds_since_last_seen": None if seconds is None else round(seconds),
-        }
+        if presence.online_hosts or presence.last_seen is None:
+            return None
+        return {"last_seen": presence.last_seen}

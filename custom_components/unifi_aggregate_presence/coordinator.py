@@ -1,5 +1,4 @@
 import logging
-from time import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -8,6 +7,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .presence import Presence
@@ -55,4 +55,4 @@ class UnifiAggregateCoordinator(DataUpdateCoordinator[Presence]):
         client_filter = self.settings.client_filter
         online_hosts = [client.name for client in clients if client_filter.counts(client)]
 
-        return (self.data or Presence()).observe(online_hosts, now=time())
+        return (self.data or Presence()).observe(online_hosts, now=dt_util.utcnow())

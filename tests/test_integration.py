@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.unifi_aggregate_presence.const import AWAY_GRACE_TIME, DOMAIN
@@ -39,8 +40,8 @@ GUEST = WirelessClient(name="Guest", ip_address="10.0.0.5")
 NO_NAME = WirelessClient(name="", ip_address="192.168.1.30")
 
 
-async def _setup(hass, clients, options=None):
-    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG, options=options or {}, title="Anyone")
+async def _setup(hass, clients):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG, title="Anyone", minor_version=3)
     entry.add_to_hass(hass)
     mock = AsyncMock(return_value=clients)
     with patch(PATCH, mock):
@@ -55,7 +56,6 @@ async def test_home_with_filtering(hass, caplog):
 
     state = hass.states.get(ENTITY)
     assert state.state == STATE_HOME
-    assert state.attributes["online_device_count"] == 1
     assert state.attributes["in_zones"] == ["zone.home"]
     assert state.attributes["source_type"] == "router"
     assert "deprecated" not in caplog.text.lower()
@@ -65,7 +65,6 @@ async def test_only_fixed_hosts_is_not_home(hass):
     await _setup(hass, [NAS, SHELLY, GUEST])
     state = hass.states.get(ENTITY)
     assert state.state == STATE_NOT_HOME
-    assert state.attributes["online_device_count"] == 0
 
 
 async def _poll(hass, freezer, clients, polls=1):
@@ -82,10 +81,13 @@ async def test_arrival_and_departure_grace(hass, freezer):
 
     # Arrival shows up on the same poll
     await _poll(hass, freezer, [PHONE])
-    assert hass.states.get(ENTITY).state == STATE_HOME
+    last_seen = dt_util.utcnow()
+    state = hass.states.get(ENTITY)
+    assert state.state == STATE_HOME
+    assert "last_seen" not in state.attributes
 
     # Still home on the last poll within the grace period
-    poll_interval = CONFIG["scan_interval"] + 1
+    poll_interval = timedelta(seconds=CONFIG["scan_interval"] + 1)
     await _poll(hass, freezer, [], polls=AWAY_GRACE_TIME // poll_interval)
     assert hass.states.get(ENTITY).state == STATE_HOME
 
@@ -93,7 +95,7 @@ async def test_arrival_and_departure_grace(hass, freezer):
     await _poll(hass, freezer, [])
     state = hass.states.get(ENTITY)
     assert state.state == STATE_NOT_HOME
-    assert state.attributes["seconds_since_last_seen"] > AWAY_GRACE_TIME
+    assert state.attributes["last_seen"] == last_seen
 
 
 async def test_update_failure_marks_unavailable(hass, freezer, caplog):
@@ -125,16 +127,11 @@ async def test_invalid_stored_subnet_is_setup_error(hass):
     assert entry.state is ConfigEntryState.SETUP_ERROR
 
 
-def _form_input(**overrides):
-    data = {**CONFIG, "fixed_hosts": "nas\nre:^shelly.*", **overrides}
-    return data
-
-
 async def test_config_flow_success(hass):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
     with patch(PATCH, AsyncMock(return_value=[])):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], _form_input())
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CONFIG)
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["fixed_hosts"] == ["nas", "re:^shelly.*"]
@@ -144,7 +141,7 @@ async def test_config_flow_success(hass):
     ("overrides", "side_effect", "errors"),
     [
         ({"home_subnet": "bad"}, None, {"home_subnet": "invalid_subnet"}),
-        ({"fixed_hosts": "re:("}, None, {"fixed_hosts": "invalid_regex"}),
+        ({"fixed_hosts": ["re:("]}, None, {"fixed_hosts": "invalid_regex"}),
         ({}, UnifiAuthError("401"), {"base": "invalid_auth"}),
         ({}, UnifiConnectionError("x"), {"base": "cannot_connect"}),
         ({}, UnifiSiteNotFoundError("x"), {"site_id": "invalid_site"}),
@@ -154,7 +151,7 @@ async def test_config_flow_success(hass):
 async def test_config_flow_errors(hass, overrides, side_effect, errors):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with patch(PATCH, AsyncMock(return_value=[], side_effect=side_effect)):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], _form_input(**overrides))
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {**CONFIG, **overrides})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == errors
 
@@ -182,7 +179,7 @@ async def test_multiple_trackers(hass):
     assert result["type"] is FlowResultType.FORM
     with patch(PATCH, AsyncMock(return_value=[PHONE])):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], _form_input(name="Kids", fixed_hosts="phone")
+            result["flow_id"], {**CONFIG, "name": "Kids", "fixed_hosts": ["phone"]}
         )
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -213,7 +210,7 @@ async def test_migration_keeps_existing_tracker(hass):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert hass.states.get("device_tracker.renamed_by_user").state == STATE_HOME
     trackers = [e for e in registry.entities.values() if e.domain == "device_tracker"]
     assert [(e.entity_id, e.unique_id) for e in trackers] == [
@@ -226,44 +223,65 @@ async def test_identical_tracker_is_rejected(hass):
     await _setup(hass, [PHONE])
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with patch(PATCH, AsyncMock(return_value=[PHONE])):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], _form_input())
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CONFIG)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
 
 
-async def test_renaming_tracker_updates_entry_title(hass):
-    entry, _ = await _setup(hass, [PHONE])
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    with patch(PATCH, AsyncMock(return_value=[PHONE])):
-        await hass.config_entries.options.async_configure(result["flow_id"], _form_input(name="Family"))
-        await hass.async_block_till_done()
-    assert entry.title == "Family"
-    assert hass.states.get(ENTITY).name == "Family"
-
-
-async def test_options_flow_reloads(hass, caplog):
-    entry, _ = await _setup(hass, [PHONE])
-    assert hass.states.get(ENTITY).state == STATE_HOME
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+async def _reconfigure(hass, entry, **changes):
+    result = await entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
     suggested = {
         str(key): key.description["suggested_value"]
         for key in result["data_schema"].schema
         if key.description and "suggested_value" in key.description
     }
-    assert suggested == _form_input()
+    assert suggested == entry.data
 
     with patch(PATCH, AsyncMock(return_value=[PHONE])):
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], _form_input(fixed_hosts="nas\nre:^shelly.*\nphone")
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**entry.data, **changes}
         )
         await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
     assert entry.state is ConfigEntryState.LOADED
-    # Reloaded with the new rule: Phone is now a fixed host
+
+
+async def test_reconfigure_applies_new_settings(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    hass.config_entries.async_update_entry(entry, title="Renamed in the UI")
+
+    await _reconfigure(hass, entry, fixed_hosts=["phone"])
+    assert entry.data["fixed_hosts"] == ["phone"]
+    assert entry.title == "Renamed in the UI"
+    # Phone is now a fixed host
     assert hass.states.get(ENTITY).state == STATE_NOT_HOME
-    assert "update listener" not in caplog.text.lower()
+
+
+async def test_reconfigure_can_rename_tracker(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    await _reconfigure(hass, entry, name="Family")
+    assert entry.title == "Family"
+    assert hass.states.get(ENTITY).name == "Family"
+
+
+async def test_migration_merges_options_into_data(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=CONFIG,
+        options={**CONFIG, "fixed_hosts": ["phone"]},
+        version=1,
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.minor_version == 3
+    assert entry.data == {**CONFIG, "fixed_hosts": ["phone"]}
+    assert not entry.options
+    assert hass.states.get(ENTITY).state == STATE_NOT_HOME
 
 
 async def test_unload(hass):
@@ -282,7 +300,6 @@ async def test_translations_cover_schema():
     assert strings == json.loads((base / "translations/en.json").read_text())
     for key in CONFIG:
         assert key in strings["config"]["step"]["user"]["data"]
-        assert key in strings["options"]["step"]["init"]["data"]
 
 
 async def test_config_flow_rejects_short_scan_interval(hass):
@@ -290,5 +307,5 @@ async def test_config_flow_rejects_short_scan_interval(hass):
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with pytest.raises(InvalidData) as exc, patch(PATCH, AsyncMock(return_value=[])):
-        await hass.config_entries.flow.async_configure(result["flow_id"], _form_input(scan_interval=5))
+        await hass.config_entries.flow.async_configure(result["flow_id"], {**CONFIG, "scan_interval": 5})
     assert "scan_interval" in exc.value.schema_errors

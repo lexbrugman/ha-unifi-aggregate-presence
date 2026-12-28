@@ -4,6 +4,7 @@ import ipaddress
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 
 from .const import AWAY_GRACE_TIME
 from .unifi import WirelessClient
@@ -24,7 +25,7 @@ class FixedHosts:
 
         Raises re.error when a regex rule is invalid.
         """
-        rules = list(rules)
+        rules = [rule.strip() for rule in rules]
         return cls(
             names=frozenset(rule.lower() for rule in rules if not rule.startswith("re:")),
             patterns=tuple(
@@ -59,18 +60,17 @@ class ClientFilter:
 
 @dataclass(frozen=True, slots=True)
 class Presence:
-    """Who is online now, and when anyone was last seen (epoch seconds)."""
+    """Who was online at the latest poll, and whether that still counts as home."""
 
     online_hosts: tuple[str, ...] = ()
-    last_seen: float | None = None
+    last_seen: datetime | None = None
+    is_home: bool = False
 
-    def observe(self, online_hosts: Iterable[str], now: float) -> "Presence":
+    def observe(self, online_hosts: Iterable[str], now: datetime) -> "Presence":
         hosts = tuple(online_hosts)
-        return Presence(online_hosts=hosts, last_seen=now if hosts else self.last_seen)
-
-    def seconds_since_last_seen(self, now: float) -> float | None:
-        return None if self.last_seen is None else now - self.last_seen
-
-    def is_home(self, now: float) -> bool:
-        seconds = self.seconds_since_last_seen(now)
-        return seconds is not None and seconds <= AWAY_GRACE_TIME
+        last_seen = now if hosts else self.last_seen
+        return Presence(
+            online_hosts=hosts,
+            last_seen=last_seen,
+            is_home=last_seen is not None and now - last_seen <= AWAY_GRACE_TIME,
+        )
