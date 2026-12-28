@@ -38,7 +38,7 @@ To track only specific devices, exclude everything else with a negative lookahea
 - Rules match the client name as shown in UniFi: the alias when one is set, otherwise the hostname.
 - Plain values are treated as case-insensitive literal names.
 - Regex values can be supplied using the `re:` prefix (for example: `re:^shelly[a-z0-9]+-[a-f0-9]+$`).
-- Add each rule as a separate entry in the form.
+- Add each rule as a separate entry in the form. Rules are sorted alphabetically when saved, ignoring `re:` and `^`.
 
 ## Development
 

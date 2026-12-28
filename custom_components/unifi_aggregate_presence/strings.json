@@ -10,7 +10,7 @@
           "site_id": "Site ID",
           "verify_ssl": "Verify SSL certificate",
           "home_subnet": "Home subnet",
-          "fixed_hosts": "Fixed hosts",
+          "fixed_hosts": "Fixed host",
           "scan_interval": "Scan interval (seconds)"
         },
         "data_description": {
