@@ -40,7 +40,7 @@ class UnifiAggregateCoordinator(DataUpdateCoordinator[Presence]):
             hass,
             _LOGGER,
             config_entry=entry,
-            name=DOMAIN,
+            name=f"{DOMAIN} {entry.title}",
             update_interval=settings.scan_interval,
         )
         self.settings = settings

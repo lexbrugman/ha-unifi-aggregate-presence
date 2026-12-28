@@ -94,6 +94,7 @@ def _form_values(config: dict[str, Any]) -> dict[str, Any]:
 
 class FlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback
@@ -106,6 +107,7 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data, errors = await _async_validate_input(self.hass, user_input)
             if not errors:
+                self._async_abort_entries_match(data)
                 return self.async_create_entry(title=data[CONF_NAME], data=data)
 
         return self.async_show_form(
@@ -118,13 +120,16 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
 class OptionsFlowHandler(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        current_config = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
             data, errors = await _async_validate_input(self.hass, user_input)
             if not errors:
+                if data[CONF_NAME] != current_config.get(CONF_NAME):
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry, title=data[CONF_NAME]
+                    )
                 return self.async_create_entry(title="", data=data)
-
-        current_config = {**self.config_entry.data, **self.config_entry.options}
 
         return self.async_show_form(
             step_id="init",

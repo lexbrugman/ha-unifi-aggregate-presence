@@ -23,6 +23,13 @@ def test_fixed_hosts_regex_is_full_match_and_case_insensitive():
     assert not fixed.matches("my-shelly-plug")
 
 
+def test_fixed_hosts_negative_lookahead_tracks_only_specific_devices():
+    fixed = FixedHosts.parse(["re:(?!lex-|anna-).*"])
+    assert not fixed.matches("Lex-iPhone")
+    assert not fixed.matches("anna-phone")
+    assert fixed.matches("laptop")
+
+
 def test_fixed_hosts_invalid_regex_raises():
     with pytest.raises(re.error):
         FixedHosts.parse(["re:("])

@@ -6,6 +6,7 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.unifi_aggregate_presence.const import AWAY_GRACE_TIME, DOMAIN
@@ -18,6 +19,7 @@ from custom_components.unifi_aggregate_presence.unifi import (
 
 PATCH = "custom_components.unifi_aggregate_presence.unifi.UnifiClient.get_wireless_clients"
 ENTITY = "device_tracker.anyone"
+COUNT = "sensor.anyone_online_device_count"
 
 CONFIG = {
     "name": "Anyone",
@@ -94,13 +96,15 @@ async def test_arrival_and_departure_grace(hass, freezer):
     assert state.attributes["seconds_since_last_seen"] > AWAY_GRACE_TIME
 
 
-async def test_update_failure_marks_unavailable(hass, freezer):
+async def test_update_failure_marks_unavailable(hass, freezer, caplog):
     await _setup(hass, [PHONE])
     with patch(PATCH, AsyncMock(side_effect=UnifiConnectionError("boom"))):
         freezer.tick(timedelta(seconds=61))
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
     assert hass.states.get(ENTITY).state == STATE_UNAVAILABLE
+    # Names the tracker, so it is clear which server failed
+    assert "unifi_aggregate_presence Anyone" in caplog.text
 
 
 async def test_setup_retry_when_unreachable(hass):
@@ -155,11 +159,86 @@ async def test_config_flow_errors(hass, overrides, side_effect, errors):
     assert result["errors"] == errors
 
 
-async def test_single_instance(hass):
-    MockConfigEntry(domain=DOMAIN, data=CONFIG).add_to_hass(hass)
+async def test_count_sensor(hass, freezer):
+    await _setup(hass, [PHONE, NAS])
+    state = hass.states.get(COUNT)
+    assert state.state == "1"
+    assert state.attributes["unit_of_measurement"] == "devices"
+    assert state.attributes["state_class"] == "measurement"
+    assert state.attributes["rgb_color"] == (76, 175, 80)
+
+    # Drops to 0 right away, while the tracker is still within its grace period
+    await _poll(hass, freezer, [NAS])
+    state = hass.states.get(COUNT)
+    assert state.state == "0"
+    assert "rgb_color" not in state.attributes
+    assert hass.states.get(ENTITY).state == STATE_HOME
+
+
+async def test_multiple_trackers(hass):
+    await _setup(hass, [PHONE])
+
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], _form_input(name="Kids", fixed_hosts="phone")
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    assert hass.states.get(ENTITY).state == STATE_HOME
+    assert hass.states.get(COUNT).state == "1"
+    assert hass.states.get("device_tracker.kids").state == STATE_NOT_HOME
+    assert hass.states.get("sensor.kids_online_device_count").state == "0"
+
+    devices = dr.async_get(hass).devices
+    assert {device.name for device in devices} == {"Anyone", "Kids"}
+
+
+async def test_migration_keeps_existing_tracker(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG, version=1, minor_version=1)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "device_tracker",
+        DOMAIN,
+        "unifi-aggregate-anyone",
+        suggested_object_id="renamed_by_user",
+        config_entry=entry,
+    )
+    registry.async_update_entity("device_tracker.renamed_by_user", name="Our phones", icon="mdi:home")
+
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.minor_version == 2
+    assert hass.states.get("device_tracker.renamed_by_user").state == STATE_HOME
+    trackers = [e for e in registry.entities.values() if e.domain == "device_tracker"]
+    assert [(e.entity_id, e.unique_id) for e in trackers] == [
+        ("device_tracker.renamed_by_user", entry.entry_id)
+    ]
+    assert (trackers[0].name, trackers[0].icon) == ("Our phones", "mdi:home")
+
+
+async def test_identical_tracker_is_rejected(hass):
+    await _setup(hass, [PHONE])
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], _form_input())
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "single_instance_allowed"
+    assert result["reason"] == "already_configured"
+
+
+async def test_renaming_tracker_updates_entry_title(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        await hass.config_entries.options.async_configure(result["flow_id"], _form_input(name="Family"))
+        await hass.async_block_till_done()
+    assert entry.title == "Family"
+    assert hass.states.get(ENTITY).name == "Family"
 
 
 async def test_options_flow_reloads(hass, caplog):
