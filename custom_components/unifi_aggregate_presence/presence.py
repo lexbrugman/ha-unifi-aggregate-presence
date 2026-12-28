@@ -4,7 +4,7 @@ import ipaddress
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .const import AWAY_GRACE_TIME
 from .unifi import WirelessClient
@@ -72,4 +72,8 @@ class Presence:
 
     @property
     def is_home(self) -> bool:
-        return self.last_seen is not None and self.polled_at - self.last_seen <= AWAY_GRACE_TIME
+        # A last_seen in the future comes from a clock that was wrong, so it says nothing
+        return (
+            self.last_seen is not None
+            and timedelta(0) <= self.polled_at - self.last_seen <= AWAY_GRACE_TIME
+        )

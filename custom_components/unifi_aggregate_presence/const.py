@@ -9,3 +9,4 @@ CONF_FIXED_HOSTS = "fixed_hosts"
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_VERIFY_SSL = True
 AWAY_GRACE_TIME = timedelta(minutes=5)
+MAX_SCAN_INTERVAL = 120  # leaves room for missed polls within the grace time

@@ -1,7 +1,6 @@
 from typing import Any
 
-from homeassistant.components.device_tracker import SourceType, TrackerEntity
-from homeassistant.components.zone import ENTITY_ID_HOME
+from homeassistant.components.device_tracker import BaseScannerEntity, SourceType
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
@@ -21,7 +20,7 @@ async def async_setup_entry(
     async_add_entities([PresenceTracker(entry.runtime_data)])
 
 
-class PresenceTracker(UnifiAggregateEntity, TrackerEntity, RestoreEntity):
+class PresenceTracker(UnifiAggregateEntity, BaseScannerEntity, RestoreEntity):
     """Home while any non-fixed wireless client was seen within the grace period."""
 
     _attr_name = None
@@ -43,13 +42,8 @@ class PresenceTracker(UnifiAggregateEntity, TrackerEntity, RestoreEntity):
         return RestoredExtraData({"last_seen": last_seen and last_seen.isoformat()})
 
     @property
-    def force_update(self) -> bool:
-        """Don't let every poll count as a change, which trackers do by default."""
-        return False
-
-    @property
-    def in_zones(self) -> list[str]:
-        return [ENTITY_ID_HOME] if self.coordinator.data.is_home else []
+    def is_connected(self) -> bool:
+        return self.coordinator.data.is_home
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

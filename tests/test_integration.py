@@ -184,6 +184,46 @@ async def test_rejected_key_asks_for_a_new_one(hass, freezer):
     assert hass.states.get(ENTITY).state == STATE_HOME
 
 
+async def test_recovers_when_rejected_key_is_accepted_again(hass, freezer):
+    await _setup(hass, [PHONE])
+    with patch(PATCH, AsyncMock(side_effect=UnifiAuthError("401"))):
+        for _ in range(2):
+            freezer.tick(timedelta(seconds=61))
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+    assert hass.states.get(ENTITY).state == STATE_UNAVAILABLE
+    assert len(hass.config_entries.flow.async_progress()) == 1
+
+    await _poll(hass, freezer, [PHONE])
+    assert hass.states.get(ENTITY).state == STATE_HOME
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_recovers_when_key_was_rejected_at_startup(hass, freezer):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG, title="Anyone", minor_version=3)
+    entry.add_to_hass(hass)
+    with patch(PATCH, AsyncMock(side_effect=UnifiAuthError("401"))):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert len(hass.config_entries.flow.async_progress()) == 1
+
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        freezer.tick(timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is ConfigEntryState.LOADED
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_unique_ids_are_stable(hass):
+    """Changing these would orphan the entities and their history."""
+    entry, _ = await _setup(hass, [PHONE])
+    registry = er.async_get(hass)
+    assert registry.async_get(ENTITY).unique_id == entry.entry_id
+    assert registry.async_get(COUNT).unique_id == f"{entry.entry_id}-online-device-count"
+
+
 async def test_setup_retry_when_unreachable(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
     entry.add_to_hass(hass)
@@ -383,10 +423,11 @@ async def test_translations_cover_schema():
         assert key in strings["config"]["step"]["user"]["data"]
 
 
-async def test_config_flow_rejects_short_scan_interval(hass):
+@pytest.mark.parametrize("scan_interval", [5, 121])
+async def test_config_flow_rejects_scan_interval_out_of_range(hass, scan_interval):
     from homeassistant.data_entry_flow import InvalidData
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     with pytest.raises(InvalidData) as exc, patch(PATCH, AsyncMock(return_value=[])):
-        await hass.config_entries.flow.async_configure(result["flow_id"], {**CONFIG, "scan_interval": 5})
+        await hass.config_entries.flow.async_configure(result["flow_id"], {**CONFIG, "scan_interval": scan_interval})
     assert "scan_interval" in exc.value.schema_errors

@@ -21,7 +21,7 @@
           "verify_ssl": "Disable when the console uses a self-signed certificate.",
           "home_subnet": "Only wireless clients in this subnet count, e.g. 192.168.1.0/24.",
           "fixed_hosts": "Stationary devices to ignore. Plain names match case-insensitively; prefix with re: for a regex.",
-          "scan_interval": "How often to poll the controller. Minimum 10 seconds."
+          "scan_interval": "How often to poll the controller, from 10 to 120 seconds."
         }
       }
     },

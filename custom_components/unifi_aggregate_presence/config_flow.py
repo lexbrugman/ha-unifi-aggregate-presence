@@ -22,6 +22,7 @@ from .const import (
     CONF_SITE_ID,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
+    MAX_SCAN_INTERVAL,
     DOMAIN,
 )
 from .coordinator import create_client
@@ -66,7 +67,7 @@ DATA_SCHEMA = probatio.Schema({
         selector.TextSelectorConfig(multiple=True)
     ),
     probatio.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): probatio.All(
-        probatio.Coerce(int), probatio.Range(min=10)
+        probatio.Coerce(int), probatio.Range(min=10, max=MAX_SCAN_INTERVAL)
     ),
 })
 
