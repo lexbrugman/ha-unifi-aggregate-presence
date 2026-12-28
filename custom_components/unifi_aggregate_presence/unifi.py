@@ -94,7 +94,7 @@ class UnifiClient:
             if len(items) >= total:
                 return items
             if not data:
-                raise UnifiConnectionError(f"{path} returned {len(items)} of {total} items")
+                raise UnifiConnectionError(f"Incomplete response from {path}")
 
     async def _async_get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         headers = {"X-API-KEY": self._api_key, "Accept": "application/json"}
