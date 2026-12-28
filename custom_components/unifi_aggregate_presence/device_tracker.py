@@ -25,7 +25,7 @@ class UnifiAggregateEntity(CoordinatorEntity[UnifiAggregateCoordinator], Tracker
 
     _attr_unique_id = "unifi-aggregate-anyone"
     _attr_source_type = SourceType.ROUTER
-    _attr_icon = "mdi:map-marker-outline"
+    _attr_icon = "mdi:wifi-marker"
 
     def __init__(self, coordinator: UnifiAggregateCoordinator) -> None:
         super().__init__(coordinator)
