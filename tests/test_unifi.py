@@ -1,4 +1,5 @@
 from http import HTTPStatus
+from unittest.mock import patch
 
 import pytest
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -86,6 +87,47 @@ async def test_http_errors(client, aioclient_mock, status, error):
     aioclient_mock.get(f"{BASE}/sites", status=status)
     with pytest.raises(error):
         await client.get_wireless_clients()
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {},
+        {"error": "busy"},
+        {"data": []},
+        {"totalCount": 0},
+        {"data": None, "totalCount": 0},
+        [],
+        _page([], 0, 3),
+    ],
+)
+async def test_incomplete_response_is_an_error(client, sites, aioclient_mock, response):
+    aioclient_mock.get(f"{BASE}/sites/{SITE_UUID}/clients", json=response)
+    with pytest.raises(UnifiConnectionError):
+        await client.get_wireless_clients()
+
+
+async def test_redirects_are_not_followed(hass, sites, aioclient_mock):
+    aioclient_mock.get(f"{BASE}/sites/{SITE_UUID}/clients", json=_page([], 0, 0))
+    session = async_get_clientsession(hass)
+    with patch.object(session, "get", wraps=session.get) as get:
+        await UnifiClient(session, "unifi.local", "key", "default").get_wireless_clients()
+    assert get.call_count == 2
+    assert all(call.kwargs["allow_redirects"] is False for call in get.call_args_list)
+
+
+async def test_recreated_site_is_looked_up_again(client, sites, aioclient_mock):
+    aioclient_mock.get(f"{BASE}/sites/{SITE_UUID}/clients", json=_page([], 0, 0))
+    await client.get_wireless_clients()
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/sites/{SITE_UUID}/clients", status=HTTPStatus.NOT_FOUND)
+    aioclient_mock.get(f"{BASE}/sites", json=_page([{"id": "new", "internalReference": "default"}], 0, 1))
+    aioclient_mock.get(f"{BASE}/sites/new/clients", json=_page([], 0, 0))
+
+    with pytest.raises(UnifiConnectionError):
+        await client.get_wireless_clients()
+    assert await client.get_wireless_clients() == []
 
 
 async def test_connection_error(client, aioclient_mock):

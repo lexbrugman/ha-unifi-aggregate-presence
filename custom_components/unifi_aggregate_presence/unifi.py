@@ -86,26 +86,36 @@ class UnifiClient:
 
         while True:
             page = await self._async_get(path, {"offset": offset, "limit": PAGE_LIMIT})
-            data = page.get("data", [])
-            items.extend(data)
-            offset += len(data)
+            try:
+                data, total = page["data"], page["totalCount"]
+                items.extend(data)
+            except (KeyError, TypeError) as err:
+                raise UnifiConnectionError(f"Unexpected response from {path}") from err
 
-            if not data or offset >= page.get("totalCount", 0):
+            offset += len(data)
+            if offset >= total:
                 return items
+            if not data:
+                raise UnifiConnectionError(f"{path} returned {offset} of {total} items")
 
     async def _async_get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         headers = {"X-API-KEY": self._api_key, "Accept": "application/json"}
 
         try:
             async with self._session.get(
-                self._base_url + path, headers=headers, params=params, timeout=DEFAULT_TIMEOUT
+                self._base_url + path,
+                headers=headers,
+                params=params,
+                timeout=DEFAULT_TIMEOUT,
+                allow_redirects=False,  # would send the API key along to another server
             ) as resp:
                 if resp.status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
                     raise UnifiAuthError(f"API key rejected (HTTP {resp.status})")
 
                 if resp.status == HTTPStatus.NOT_FOUND:
+                    self._site_uuid = None  # the site may have been recreated; look it up again
                     raise UnifiConnectionError(
-                        f"{path} not found; the Integration API requires UniFi Network 9.0 or newer"
+                        f"{path} not found; the site was removed, or UniFi Network is older than 9.0"
                     )
 
                 resp.raise_for_status()
