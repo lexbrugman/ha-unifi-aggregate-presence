@@ -4,7 +4,7 @@
 
 # UniFi simplified device tracking
 
-Simplified tracking for UniFi clients, combining them into a single entity. The approach is blacklisting fixed/stationary devices, anything else will be used for presence detection.
+Simplified tracking for UniFi clients, combining them into one or more trackers. The approach is blacklisting fixed/stationary devices, anything else will be used for presence detection.
 
 ## Configuration
 
@@ -17,6 +17,12 @@ This integration uses Home Assistant UI configuration (Config Entries).
 The API key can be generated in the UniFi OS console under **Integrations → Create New API Key**. The integration uses the official UniFi Network Integration API, which requires UniFi Network 9.0 or newer.
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
+
+### Multiple trackers
+
+Choose **Add entry** on the integration page to add another tracker. The connection details are filled in from an existing one; each tracker has its own name, home subnet, fixed hosts and scan interval.
+
+To track only specific devices, exclude everything else with a negative lookahead: `re:(?!lex-|anna-).*` counts only names starting with `lex-` or `anna-`.
 
 ### Fixed hosts
 

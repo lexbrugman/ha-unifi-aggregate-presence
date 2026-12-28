@@ -87,6 +87,9 @@ DATA_SCHEMA = probatio.Schema({
 })
 
 
+CONNECTION_FIELDS = (CONF_HOST, CONF_API_KEY, CONF_SITE_ID, CONF_VERIFY_SSL)
+
+
 def _form_values(config: dict[str, Any]) -> dict[str, Any]:
     """Convert stored config into the values the form fields display."""
     return {**config, CONF_FIXED_HOSTS: "\n".join(config.get(CONF_FIXED_HOSTS, []))}
@@ -94,6 +97,7 @@ def _form_values(config: dict[str, Any]) -> dict[str, Any]:
 
 class FlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback
@@ -110,9 +114,18 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input or {}),
+            data_schema=self.add_suggested_values_to_schema(
+                DATA_SCHEMA, user_input or self._known_connection()
+            ),
             errors=errors,
         )
+
+    def _known_connection(self) -> dict[str, Any]:
+        """Connection details of an existing tracker, so adding another needs no retyping."""
+        for entry in self._async_current_entries():
+            config = {**entry.data, **entry.options}
+            return {key: config[key] for key in CONNECTION_FIELDS if key in config}
+        return {}
 
 
 class OptionsFlowHandler(OptionsFlowWithReload):

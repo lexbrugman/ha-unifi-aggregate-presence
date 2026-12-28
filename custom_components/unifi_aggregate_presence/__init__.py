@@ -1,11 +1,26 @@
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import entity_registry as er
 
 from .coordinator import UnifiAggregateConfigEntry, UnifiAggregateCoordinator
 from .settings import Settings, SettingsError
 
 PLATFORMS = [Platform.DEVICE_TRACKER]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: UnifiAggregateConfigEntry) -> bool:
+    if entry.version > 1:
+        return False
+
+    if entry.minor_version < 2:
+        # 1.1 allowed a single tracker with a fixed unique id; make it unique per entry
+        await er.async_migrate_entries(
+            hass, entry.entry_id, lambda entity: {"new_unique_id": entry.entry_id}
+        )
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: UnifiAggregateConfigEntry) -> bool:
