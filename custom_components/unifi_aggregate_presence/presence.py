@@ -60,17 +60,16 @@ class ClientFilter:
 
 @dataclass(frozen=True, slots=True)
 class Presence:
-    """Who was online at the latest poll, and whether that still counts as home."""
+    """Who was online at a poll, and when anyone was last seen before it."""
 
-    online_hosts: tuple[str, ...] = ()
-    last_seen: datetime | None = None
-    is_home: bool = False
+    online_hosts: tuple[str, ...]
+    polled_at: datetime
+    seen_before: datetime | None = None
 
-    def observe(self, online_hosts: Iterable[str], now: datetime) -> "Presence":
-        hosts = tuple(online_hosts)
-        last_seen = now if hosts else self.last_seen
-        return Presence(
-            online_hosts=hosts,
-            last_seen=last_seen,
-            is_home=last_seen is not None and now - last_seen <= AWAY_GRACE_TIME,
-        )
+    @property
+    def last_seen(self) -> datetime | None:
+        return self.polled_at if self.online_hosts else self.seen_before
+
+    @property
+    def is_home(self) -> bool:
+        return self.last_seen is not None and self.polled_at - self.last_seen <= AWAY_GRACE_TIME

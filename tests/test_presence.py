@@ -55,19 +55,17 @@ def test_client_filter(client, counts):
 
 
 def test_presence_never_seen_is_away():
-    presence = Presence().observe([], now=NOW)
+    presence = Presence((), polled_at=NOW)
     assert not presence.is_home
     assert presence.last_seen is None
 
 
-def test_presence_keeps_last_seen_when_nobody_online():
-    presence = Presence().observe(["Phone"], now=NOW).observe([], now=NOW + timedelta(minutes=1))
-    assert presence.online_hosts == ()
+def test_presence_online_now_overrules_seen_before():
+    presence = Presence(("Phone",), polled_at=NOW, seen_before=NOW - timedelta(days=1))
+    assert presence.is_home
     assert presence.last_seen == NOW
 
 
 def test_presence_grace_period():
-    presence = Presence().observe(["Phone"], now=NOW)
-    assert presence.is_home
-    assert presence.observe([], now=NOW + AWAY_GRACE_TIME).is_home
-    assert not presence.observe([], now=NOW + AWAY_GRACE_TIME + timedelta(seconds=1)).is_home
+    assert Presence((), polled_at=NOW, seen_before=NOW - AWAY_GRACE_TIME).is_home
+    assert not Presence((), NOW, seen_before=NOW - AWAY_GRACE_TIME - timedelta(seconds=1)).is_home

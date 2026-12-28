@@ -35,7 +35,8 @@
     },
     "abort": {
       "already_configured": "A tracker with exactly these settings already exists.",
-      "reconfigure_successful": "The tracker was updated."
+      "reconfigure_successful": "The tracker was updated.",
+      "reauth_successful": "The tracker was updated."
     }
   },
   "entity": {

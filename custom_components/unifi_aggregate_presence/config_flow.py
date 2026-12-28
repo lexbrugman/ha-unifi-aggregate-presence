@@ -1,9 +1,10 @@
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import probatio
 
-from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
 from homeassistant.const import (
     CONF_API_KEY,
     CONF_HOST,
@@ -75,8 +76,9 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 3
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Add a tracker, or edit one when reconfiguring."""
-        entry = self._get_reconfigure_entry() if self.source == SOURCE_RECONFIGURE else None
+        """Add a tracker, or edit the existing one that the flow was started for."""
+        entry_id = self.context.get("entry_id")
+        entry = self.hass.config_entries.async_get_known_entry(entry_id) if entry_id else None
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -91,6 +93,8 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(
                     entry, title=name if renamed else entry.title, data=user_input
                 )
+        elif self.source == SOURCE_REAUTH:
+            errors = {"base": "invalid_auth"}
 
         return self.async_show_form(
             step_id="user",
@@ -101,3 +105,7 @@ class FlowHandler(ConfigFlow, domain=DOMAIN):
         )
 
     async_step_reconfigure = async_step_user
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Show the same form when the controller starts rejecting the API key."""
+        return await self.async_step_user()

@@ -1,7 +1,10 @@
 import logging
+from dataclasses import replace
+from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -12,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .presence import Presence
 from .settings import Settings
-from .unifi import UnifiClient, UnifiError
+from .unifi import UnifiAuthError, UnifiClient, UnifiError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,10 +52,18 @@ class UnifiAggregateCoordinator(DataUpdateCoordinator[Presence]):
     async def _async_update_data(self) -> Presence:
         try:
             clients = await self._client.get_wireless_clients()
+        except UnifiAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
         except UnifiError as err:
             raise UpdateFailed(f"UniFi controller update failed: {err}") from err
 
         client_filter = self.settings.client_filter
-        online_hosts = [client.name for client in clients if client_filter.counts(client)]
+        return Presence(
+            online_hosts=tuple(client.name for client in clients if client_filter.counts(client)),
+            polled_at=dt_util.utcnow(),
+            seen_before=self.data.last_seen if self.data else None,
+        )
 
-        return (self.data or Presence()).observe(online_hosts, now=dt_util.utcnow())
+    def restore_last_seen(self, last_seen: datetime | None) -> None:
+        """Continue from before a restart; has no effect if anyone is online already."""
+        self.data = replace(self.data, seen_before=last_seen)

@@ -18,7 +18,7 @@ The API key can be generated in the UniFi OS console under **Integrations → Cr
 
 The site id is the site reference shown in the UniFi Network URL (usually `default`) or the site UUID.
 
-To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page.
+To change any of these later, choose **Reconfigure** in the tracker's menu on the integration page. If the controller stops accepting the API key, Home Assistant asks for a new one.
 
 ### Entities
 

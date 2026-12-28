@@ -4,11 +4,17 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
+from homeassistant.const import EVENT_STATE_CHANGED, STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
+from homeassistant.core import State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.unifi_aggregate_presence.const import AWAY_GRACE_TIME, DOMAIN
 from custom_components.unifi_aggregate_presence.unifi import (
@@ -107,6 +113,75 @@ async def test_update_failure_marks_unavailable(hass, freezer, caplog):
     assert hass.states.get(ENTITY).state == STATE_UNAVAILABLE
     # Names the tracker, so it is clear which server failed
     assert "unifi_aggregate_presence Anyone" in caplog.text
+
+
+async def test_polls_without_news_do_not_update_entities(hass, freezer):
+    await _setup(hass, [PHONE])
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+    await _poll(hass, freezer, [PHONE], polls=3)
+    assert not changes
+
+    await _poll(hass, freezer, [], polls=10)
+    changes.clear()
+    await _poll(hass, freezer, [], polls=3)
+    assert not changes
+
+
+async def _restart(hass, clients, last_seen):
+    """Set up as after a restart, with last_seen stored as it would be on disk."""
+    mock_restore_cache_with_extra_data(
+        hass, [(State(ENTITY, STATE_HOME), {"last_seen": last_seen and last_seen.isoformat()})]
+    )
+    await _setup(hass, clients)
+    return hass.states.get(ENTITY)
+
+
+async def test_restart_within_grace_period_stays_home(hass, freezer):
+    states = async_capture_events(hass, EVENT_STATE_CHANGED)
+    seen = dt_util.utcnow() - AWAY_GRACE_TIME + timedelta(seconds=30)
+    assert (await _restart(hass, [], seen)).state == STATE_HOME
+    # Never away in between
+    assert STATE_NOT_HOME not in [event.data["new_state"].state for event in states]
+
+    await _poll(hass, freezer, [])
+    assert hass.states.get(ENTITY).state == STATE_NOT_HOME
+
+
+@pytest.mark.parametrize("last_seen", [None, dt_util.utc_from_timestamp(0)])
+async def test_restart_after_grace_period_is_away(hass, last_seen):
+    state = await _restart(hass, [], last_seen)
+    assert state.state == STATE_NOT_HOME
+    assert state.attributes.get("last_seen") == last_seen
+
+
+async def test_reload_within_grace_period_stays_home(hass):
+    entry, _ = await _setup(hass, [PHONE])
+    with patch(PATCH, AsyncMock(return_value=[])):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(ENTITY).state == STATE_HOME
+
+
+async def test_rejected_key_asks_for_a_new_one(hass, freezer):
+    entry, _ = await _setup(hass, [PHONE])
+    with patch(PATCH, AsyncMock(side_effect=UnifiAuthError("401"))):
+        freezer.tick(timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert hass.states.get(ENTITY).state == STATE_UNAVAILABLE
+
+    (flow,) = hass.config_entries.flow.async_progress()
+    form = await hass.config_entries.flow.async_configure(flow["flow_id"])
+    assert form["errors"] == {"base": "invalid_auth"}
+
+    with patch(PATCH, AsyncMock(return_value=[PHONE])):
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {**CONFIG, "api_key": "new"}
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == {**CONFIG, "api_key": "new"}
+    assert hass.states.get(ENTITY).state == STATE_HOME
 
 
 async def test_setup_retry_when_unreachable(hass):
@@ -255,8 +330,8 @@ async def test_reconfigure_applies_new_settings(hass):
     await _reconfigure(hass, entry, fixed_hosts=["phone"])
     assert entry.data["fixed_hosts"] == ["phone"]
     assert entry.title == "Renamed in the UI"
-    # Phone is now a fixed host
-    assert hass.states.get(ENTITY).state == STATE_NOT_HOME
+    # Phone is now a fixed host, so it no longer counts
+    assert hass.states.get(COUNT).state == "0"
 
 
 async def test_reconfigure_can_rename_tracker(hass):
