@@ -16,7 +16,12 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache_with_extra_data,
 )
 
-from custom_components.unifi_aggregate_presence.const import AWAY_GRACE_TIME, DOMAIN
+from custom_components.unifi_aggregate_presence.const import (
+    AWAY_GRACE_TIME,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
 from custom_components.unifi_aggregate_presence.unifi import (
     UnifiAuthError,
     UnifiConnectionError,
@@ -423,7 +428,7 @@ async def test_translations_cover_schema():
         assert key in strings["config"]["step"]["user"]["data"]
 
 
-@pytest.mark.parametrize("scan_interval", [5, 121])
+@pytest.mark.parametrize("scan_interval", [MIN_SCAN_INTERVAL - 1, MAX_SCAN_INTERVAL + 1])
 async def test_config_flow_rejects_scan_interval_out_of_range(hass, scan_interval):
     from homeassistant.data_entry_flow import InvalidData
 
