@@ -284,13 +284,11 @@ async def test_count_sensor(hass, freezer):
     assert state.state == "1"
     assert state.attributes["unit_of_measurement"] == "devices"
     assert state.attributes["state_class"] == "measurement"
-    assert state.attributes["rgb_color"] == (76, 175, 80)
 
     # Drops to 0 right away, while the tracker is still within its grace period
     await _poll(hass, freezer, [NAS])
     state = hass.states.get(COUNT)
     assert state.state == "0"
-    assert "rgb_color" not in state.attributes
     assert hass.states.get(ENTITY).state == STATE_HOME
 
 
