@@ -35,7 +35,7 @@ To change any of these later, choose **Reconfigure** in the tracker's menu on th
 Each tracker is a device with two entities, named after it. For a tracker named `Anyone`:
 
 - `device_tracker.anyone` is home while any device that counts was seen in the last 5 minutes. While none are online, its `last_seen` attribute is the time of the last poll that saw one.
-- `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics, and its icon is green on the glance card while the count is above 0.
+- `sensor.anyone_online_device_count` is the number of those devices online right now. It keeps long-term statistics.
 
 The tracker represents anyone at home, so don't link it to a person unless you limited it to that person's devices.
 
