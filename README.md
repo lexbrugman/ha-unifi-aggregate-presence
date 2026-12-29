@@ -10,11 +10,13 @@ Simplified tracking for UniFi clients, combining them into one tracker per UniFi
 
 Requires Home Assistant 2026.9 or newer and UniFi Network 9.0 or newer.
 
-1. In HACS, open the menu and choose **Custom repositories**.
-2. Add `https://github.com/lexbrugman/ha-unifi-aggregate-presence` with type **Integration**.
-3. Download **UniFi simplified device tracking** and restart Home Assistant.
+1. Go to **Settings → Marketplace** and choose **Add from link**. This needs a GitHub connection, which you can set up with **Reconfigure** on the Marketplace integration.
+2. Enter `lexbrugman/ha-unifi-aggregate-presence` and choose **Add**.
+3. Open **UniFi simplified device tracking** in the list, choose **Install**, and restart Home Assistant if it asks for it.
 
-To install without HACS, copy `custom_components/unifi_aggregate_presence` to the `custom_components` folder of your Home Assistant configuration and restart.
+The Marketplace is built in since Home Assistant 2026.11. On older versions, add this repository to HACS as a custom repository of type **Integration**.
+
+To install by hand, copy `custom_components/unifi_aggregate_presence` to the `custom_components` folder of your Home Assistant configuration and restart.
 
 ## Configuration
 
